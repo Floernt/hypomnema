@@ -6,6 +6,32 @@ Les commentaires sont stockés en texte brut dans les notes des utilisateurs. To
 
 ## [Non publié]
 
+## [0.7.0] — 2026-12-05
+
+Un commentaire peut désormais lier d'autres notes du coffre, et la rédaction devient plus confortable pour les textes longs et sur mobile. Le format de stockage des commentaires ne change pas.
+
+### Ajouté
+
+- **Liens `[[…]]` dans les commentaires.** Taper `[[` dans la zone de saisie ouvre la liste des notes du coffre, qui se resserre à mesure que l'on tape. Les flèches la parcourent, Entrée ou Tab insère le lien, Échap la ferme sans toucher au brouillon ; sur mobile, on choisit la note du doigt. Les formes `[[Note|alias]]` et `[[Note#Titre]]` sont reconnues.
+- Les liens sont cliquables dans le panneau et dans la marge. Ctrl/Cmd+clic ouvre la note dans un nouvel onglet, et un lien vers une note absente s'affiche comme non résolu. Le survol avec Ctrl/Cmd affiche l'aperçu de la note ; la touche se règle dans le module principal *Aperçu de page*. L'affichage se met à jour quand une note citée est créée, supprimée ou renommée.
+- La note citée affiche la note annotée dans son volet *Rétroliens* : Obsidian lit les liens écrits dans le bloc des annotations, sans que le plugin ajoute quoi que ce soit à la note.
+- Une confirmation est demandée avant de supprimer une réponse, comme pour un commentaire.
+
+### Modifié
+
+- La zone de saisie grandit avec le texte, jusqu'à environ 60 % de la hauteur du panneau, puis défile. La poignée de redimensionnement disparaît.
+- La zone de saisie s'ouvre centrée dans le panneau, pour un nouveau commentaire, une réponse ou une modification ; sur mobile, au-dessus du clavier.
+- Les boutons *Modifier* et *Supprimer* sont écartés l'un de l'autre, et atteignent 44 px sur mobile, pour éviter de supprimer en voulant modifier.
+
+### Corrigé
+
+- La zone de saisie n'est plus recréée quand le panneau se redessine : hauteur, défilement, focus et clavier mobile restent en place pendant la frappe.
+
+### Format
+
+- Le format de stockage des commentaires ne change pas. Les liens sont enregistrés tels quels dans le bloc `%% annotations`, dont la ligne d'ouverture reste sans autre texte.
+- Seuls les liens `[[…]]` sont reconnus : un lien Markdown `[texte](note.md)`, une adresse web et une intégration `![[…]]` restent du texte. Les alias déclarés dans les propriétés d'une note ne sont pas proposés.
+
 ## [0.6.0] — 2026-11-04
 
 Suite de la revue du catalogue communautaire d'Obsidian. Le format de stockage des commentaires ne change pas.
@@ -214,7 +240,8 @@ Corrections demandées par la relecture du catalogue communautaire d'Obsidian.
 - Passage commenté : `%%[aN%%texte%%aN]%%`.
 - Bloc en fin de note : `%% annotations` … `%%`, une entrée par ligne (`[aN] AAAA-MM-JJ texte`), les réponses étant notées `[aN.k]` et indentées.
 
-[Non publié]: https://github.com/Floernt/hypomnema/compare/0.6.0...HEAD
+[Non publié]: https://github.com/Floernt/hypomnema/compare/0.7.0...HEAD
+[0.7.0]: https://github.com/Floernt/hypomnema/compare/0.6.0...0.7.0
 [0.6.0]: https://github.com/Floernt/hypomnema/compare/0.5.1...0.6.0
 [0.5.1]: https://github.com/Floernt/hypomnema/compare/0.5.0...0.5.1
 [0.5.0]: https://github.com/Floernt/hypomnema/compare/0.4.1...0.5.0
