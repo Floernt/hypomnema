@@ -3,6 +3,7 @@ import type { Entry, Thread } from "./syntax";
 import { categoryClass, Category } from "./settings";
 import { t } from "./i18n";
 import { renderText, type LinkContext } from "./linkRender";
+import { composerHeight } from "./composerSize";
 
 export interface ThreadHandlers {
   onReply(rootId: string): void;
@@ -27,6 +28,8 @@ export interface ComposerOptions {
   draft: { text: string; tag?: string; cursor?: number };
   onSave(): void;
   onCancel(): void;
+  /** Ajuste la hauteur de la zone ; appelé à chaque saisie (et par `setComposerText`). */
+  fit?(area: HTMLTextAreaElement): void;
 }
 
 const QUOTE_MAX = 160;
@@ -96,6 +99,7 @@ export function renderComposer(parent: HTMLElement, o: ComposerOptions): HTMLTex
   area.addEventListener("input", () => {
     o.draft.text = area.value;
     keep();
+    o.fit?.(area);
   });
   area.addEventListener("keyup", keep);
   area.addEventListener("mouseup", keep);
@@ -113,6 +117,46 @@ export function renderComposer(parent: HTMLElement, o: ComposerOptions): HTMLTex
   bar.createEl("button", { text: t("cancel") }).addEventListener("click", () => o.onCancel());
   bar.createEl("button", { cls: "mod-cta", text: t("save") }).addEventListener("click", () => o.onSave());
   return area;
+}
+
+/**
+ * Remplace le texte de la zone par programme (autocomplétion, insertion) et place le curseur. Un événement
+ * `input` est émis, comme après une frappe : le brouillon, la position du curseur et la hauteur suivent.
+ */
+export function setComposerText(area: HTMLTextAreaElement, value: string, cursor = value.length) {
+  area.value = value;
+  const at = Math.max(0, Math.min(cursor, value.length));
+  area.setSelectionRange(at, at);
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Ajuste la hauteur de la zone de saisie à son texte (voir `composerHeight`). La hauteur passe par la variable
+ * CSS `--ma-area-h`, et la classe `is-capped` signale le plafond, où la zone défile. `available` est la hauteur
+ * visible du panneau. Rien n'est fait si la zone n'est pas affichée : sa mesure serait nulle.
+ */
+export function fitComposer(area: HTMLTextAreaElement, available: number) {
+  if (!area.isConnected || area.offsetParent === null) return;
+  // Réduire la zone le temps de la mesure raccourcit le panneau, ce qui ramènerait son défilement vers le haut :
+  // on note celui des ancêtres défilés, et celui de la zone elle-même, pour les rétablir.
+  const scrolled: [HTMLElement, number][] = [];
+  for (let p = area.parentElement; p; p = p.parentElement) if (p.scrollTop) scrolled.push([p, p.scrollTop]);
+  const inner = area.scrollTop;
+
+  area.removeClass("is-capped"); // la marge du bas propre au plafond ne doit pas entrer dans la mesure
+  area.setCssProps({ "--ma-area-h": "0px" }); // à 0, scrollHeight donne le texte seul, sans le plancher de rows="4"
+  const cs = area.win.getComputedStyle(area);
+  const px = (v: string) => parseFloat(v) || 0;
+  const padding = px(cs.paddingTop) + px(cs.paddingBottom);
+  const border = px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+  // « normal » ne se lit pas en pixels : on prend alors 1,2 fois la taille de police, valeur usuelle des navigateurs.
+  const line = parseFloat(cs.lineHeight) || px(cs.fontSize) * 1.2;
+  const { height, capped } = composerHeight({ content: area.scrollHeight - padding, line, available, chrome: padding + border });
+
+  area.setCssProps({ "--ma-area-h": `${height}px` });
+  area.toggleClass("is-capped", capped);
+  area.scrollTop = inner;
+  for (const [p, top] of scrolled) p.scrollTop = top;
 }
 
 export interface RenderThreadOptions {

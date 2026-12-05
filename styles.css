@@ -195,6 +195,13 @@ body {
   font-size: var(--font-ui-small);
 }
 
+/* Saisie ouverte : une réserve en bas permet de remonter un fil de fin de liste jusqu'au milieu du panneau. */
+.ma-panel.is-composing::after {
+  content: "";
+  display: block;
+  height: 50vh;
+}
+
 .ma-panel-title {
   font-weight: var(--font-semibold);
   margin-bottom: 8px;
@@ -262,6 +269,22 @@ body {
 .ma-composer {
   margin: 6px 0;
   cursor: default;
+}
+
+/* La zone grandit avec le texte : le plugin fixe --ma-area-h (contenu + réserve, plafonnée) ; avant la
+   première mesure, rows="4" donne la hauteur. Au plafond (is-capped), elle défile, avec un espace sous la
+   dernière ligne. */
+.ma-composer .ma-textarea {
+  display: block;
+  box-sizing: border-box;
+  height: var(--ma-area-h, auto);
+  overflow-y: hidden;
+  resize: none;
+}
+
+.ma-composer .ma-textarea.is-capped {
+  overflow-y: auto;
+  padding-bottom: calc(var(--line-height-normal, 1.5) * 2em);
 }
 
 .ma-chips {

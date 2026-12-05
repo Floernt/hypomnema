@@ -1,12 +1,16 @@
 import { type HoverPopover, ItemView, MarkdownView, Scope, WorkspaceLeaf } from "obsidian";
 import { parse, type Thread } from "./syntax";
 import type { LinkContext } from "./linkRender";
-import { ComposeRequest, renderComposer, renderThread, ThreadHandlers } from "./ui";
+import { ComposeRequest, fitComposer, renderComposer, renderThread, ThreadHandlers } from "./ui";
 import type Hypomnema from "./main";
 import { categoryClass, type Category } from "./settings";
 import { t } from "./i18n";
+import { centerTop, visibleBox } from "./panelScroll";
 
 export const PANEL_VIEW = "hypomnema-panel";
+
+/** Durée (ms) pendant laquelle le centrage d'ouverture peut être repris : redessin, clavier mobile. */
+const CENTER_WINDOW = 1000;
 
 /** Liste des commentaires de la note active, dans l'ordre du texte ; on y lit, rédige, répond et navigue. */
 export class CommentsPanel extends ItemView {
@@ -23,6 +27,11 @@ export class CommentsPanel extends ItemView {
   private kept: Kept | null = null; // fil qui porte le compositeur, gardé tant que la saisie ne change pas
   private renderedPath: string | null = null; // note du dernier rendu : le défilement n'est restauré que dans la même note
   private focusTimer: number | null = null;
+  // Centrage de la zone de saisie : demandé à l'ouverture (compose), fait une fois après le focus. Jusqu'à
+  // centerUntil, un redessin qui interromprait le défilement en douceur le reprend ; au-delà, plus rien ne recentre.
+  private pendingCenter = false;
+  private centerUntil = 0;
+  private viewportOff: (() => void) | null = null; // écouteur à usage unique du viewport visuel (clavier mobile)
   /** Aperçu au survol d'un lien de commentaire : le panneau en est le porteur (HoverParent). */
   hoverPopover: HoverPopover | null = null;
 
@@ -39,6 +48,11 @@ export class CommentsPanel extends ItemView {
     this.contentEl.addEventListener("focusout", (e) => {
       if (!(e.relatedTarget instanceof HTMLTextAreaElement && this.contentEl.contains(e.relatedTarget))) this.popKeys();
     });
+    // L'utilisateur fait défiler le panneau lui-même : le centrage en cours n'est plus repris.
+    const stopCentering = () => (this.centerUntil = 0);
+    this.contentEl.addEventListener("wheel", stopCentering, { passive: true });
+    this.contentEl.addEventListener("touchmove", stopCentering, { passive: true });
+    this.register(() => this.disarmViewport());
   }
 
   private pushKeys() {
@@ -71,8 +85,12 @@ export class CommentsPanel extends ItemView {
 
   async onClose() {
     this.clearFocusTimer();
+    this.disarmViewport();
+    this.pendingCenter = false;
+    this.centerUntil = 0;
     this.popKeys();
     this.abandonDraft();
+    this.contentEl.removeClass("is-composing");
     this.kept = null;
   }
 
@@ -113,8 +131,8 @@ export class CommentsPanel extends ItemView {
     this.active = req.id.split(".")[0];
     this.draft = { text: entry?.text ?? req.text ?? "", tag: req.mode === "reply" ? undefined : (t?.root.tag ?? req.tag), cursor: req.cursor };
     this.focusComposer = true;
+    this.pendingCenter = true; // fait après le focus, voir render()
     this.render();
-    this.scrollTo(this.active);
   }
 
   private scrollTo(id: string) {
@@ -156,6 +174,9 @@ export class CommentsPanel extends ItemView {
   render() {
     const el = this.contentEl;
     el.addClass("ma-panel");
+    // Tant qu'une saisie est ouverte, une réserve en bas du panneau permet de remonter un fil de fin de liste
+    // jusqu'au milieu ; elle disparaît à l'enregistrement, à l'annulation et à l'abandon (editing remis à null).
+    el.toggleClass("is-composing", !!this.editing);
     const top = el.scrollTop;
     const view = this.target;
     const file = view?.file;
@@ -222,6 +243,7 @@ export class CommentsPanel extends ItemView {
         draft: this.draft,
         onSave: () => void this.saveDraft(),
         onCancel: () => this.cancelDraft(),
+        fit: (x) => this.fitArea(x),
       });
       area = a;
       if (a.parentElement) this.kept = { item: parent, composer: a.parentElement, editing, path: file.path, categories: catKey };
@@ -253,22 +275,96 @@ export class CommentsPanel extends ItemView {
       this.render();
       return;
     }
+    // Hauteur de la zone une fois tout le panneau en place (une barre de défilement apparue change sa largeur).
+    this.fitArea();
     restoreScroll();
-    if (keep) return; // la zone de saisie n'a pas bougé : focus, curseur et défilement interne sont intacts
+    if (keep) {
+      // La zone de saisie n'a pas bougé : focus, curseur et défilement interne sont intacts. Si ce redessin tombe
+      // pendant le centrage d'ouverture, restoreScroll vient de l'interrompre : on le reprend depuis là.
+      if (Date.now() < this.centerUntil) this.center();
+      return;
+    }
 
     const toFocus = area as HTMLTextAreaElement | null;
     if (toFocus && (this.focusComposer || typing)) {
       this.focusComposer = false;
       this.clearFocusTimer();
+      // Le focus vient après le rendu et la restauration du défilement ; il ne fait pas défiler le panneau
+      // (preventScroll), c'est le centrage qui s'en charge, une seule fois, à l'ouverture.
       this.focusTimer = el.win.setTimeout(() => {
         this.focusTimer = null;
-        toFocus.focus();
+        toFocus.focus({ preventScroll: true });
         const at = Math.min(this.draft.cursor ?? toFocus.value.length, toFocus.value.length);
         toFocus.setSelectionRange(at, at);
+        if (this.pendingCenter) {
+          this.pendingCenter = false;
+          this.centerUntil = Date.now() + CENTER_WINDOW;
+          this.center();
+          this.armViewport();
+        }
       }, 0);
     } else if (!toFocus) {
+      this.pendingCenter = false;
       this.popKeys();
     }
+  }
+
+  /** Partie visible du panneau : au-dessus du clavier virtuel sur mobile (viewport visuel). */
+  private visible() {
+    const r = this.contentEl.getBoundingClientRect();
+    const vv = this.contentEl.win.visualViewport;
+    return visibleBox(r, vv ? { offsetTop: vv.offsetTop, height: vv.height } : null);
+  }
+
+  /** Fait défiler le panneau pour placer le compositeur au milieu de sa partie visible. */
+  private center() {
+    const el = this.contentEl;
+    const composer = this.kept?.composer;
+    if (!composer?.isConnected || composer.offsetParent === null) return;
+    const box = this.visible();
+    const c = composer.getBoundingClientRect();
+    const top = centerTop({
+      scrollTop: el.scrollTop,
+      boxTop: box.top,
+      boxHeight: box.height,
+      elTop: c.top,
+      elHeight: c.height,
+      maxScroll: el.scrollHeight - el.clientHeight,
+    });
+    if (Math.abs(top - el.scrollTop) < 1) return;
+    const reduced = el.win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+  }
+
+  /**
+   * Sur mobile, le clavier monte après le focus et réduit la partie visible : au premier redimensionnement du
+   * viewport visuel dans la seconde qui suit, la zone est réajustée et recentrée, une fois. `registerDomEvent`
+   * n'accepte pas `VisualViewport` : l'écouteur est posé à la main et retiré après usage, à l'expiration, à la
+   * fermeture de la vue (onClose) et au déchargement (register, dans le constructeur).
+   */
+  private armViewport() {
+    this.disarmViewport();
+    const win = this.contentEl.win;
+    const vv = win.visualViewport;
+    if (!vv) return;
+    const onResize = () => {
+      this.disarmViewport();
+      this.fitArea();
+      this.centerUntil = Date.now() + CENTER_WINDOW;
+      this.center();
+    };
+    vv.addEventListener("resize", onResize);
+    const timer = win.setTimeout(() => this.disarmViewport(), CENTER_WINDOW);
+    this.viewportOff = () => {
+      vv.removeEventListener("resize", onResize);
+      win.clearTimeout(timer);
+    };
+  }
+
+  private disarmViewport() {
+    const off = this.viewportOff;
+    this.viewportOff = null;
+    off?.();
   }
 
   /** Classes d'un élément de fil : orphelin, catégorie, fil actif. */
@@ -312,6 +408,20 @@ export class CommentsPanel extends ItemView {
       this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
       this.plugin.actions.reveal(view, th);
     });
+  }
+
+  onResize() {
+    this.fitArea();
+  }
+
+  /** Zone de saisie ouverte dans le panneau, s'il y en a une. */
+  private composerArea(): HTMLTextAreaElement | null {
+    return this.kept?.composer.querySelector<HTMLTextAreaElement>("textarea.ma-textarea") ?? null;
+  }
+
+  /** Ajuste la hauteur de la zone de saisie à son texte et à la hauteur visible du panneau. */
+  private fitArea(area = this.composerArea()) {
+    if (area) fitComposer(area, this.visible().height);
   }
 
   private fullReset() {
