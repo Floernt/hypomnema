@@ -2,6 +2,7 @@ import { App, Modal, setIcon } from "obsidian";
 import type { Entry, Thread } from "./syntax";
 import { categoryClass, Category } from "./settings";
 import { t } from "./i18n";
+import { renderText, type LinkContext } from "./linkRender";
 
 export interface ThreadHandlers {
   onReply(rootId: string): void;
@@ -44,7 +45,7 @@ function iconButton(parent: HTMLElement, icon: string, label: string, onClick: (
   });
 }
 
-function renderEntry(parent: HTMLElement, e: Entry, isReply: boolean, h: ThreadHandlers, categories: Category[]) {
+function renderEntry(parent: HTMLElement, e: Entry, isReply: boolean, h: ThreadHandlers, categories: Category[], links: LinkContext) {
   const el = parent.createDiv({ cls: isReply ? "ma-entry ma-reply" : "ma-entry" });
   const head = el.createDiv({ cls: "ma-entry-head" });
   const meta = head.createDiv({ cls: "ma-meta" });
@@ -56,7 +57,7 @@ function renderEntry(parent: HTMLElement, e: Entry, isReply: boolean, h: ThreadH
   const actions = head.createDiv({ cls: "ma-actions" });
   iconButton(actions, "pencil", t("edit"), () => h.onEdit(e.id));
   iconButton(actions, "trash-2", isReply ? t("deleteReply") : t("deleteThread"), () => h.onDelete(e.id));
-  if (e.text) el.createDiv({ cls: "ma-text", text: e.text });
+  if (e.text) renderText(el.createDiv({ cls: "ma-text" }), e.text, links);
 }
 
 /** Zone de saisie dans le panneau : catégorie (racines), texte, Ctrl/Cmd+Entrée pour enregistrer, Échap pour annuler. */
@@ -117,6 +118,8 @@ export function renderComposer(parent: HTMLElement, o: ComposerOptions): HTMLTex
 export interface RenderThreadOptions {
   quote?: boolean;
   categories: Category[];
+  /** Rendu des liens [[…]] du texte : application, note qui contient le fil, porteur de l'aperçu. */
+  links: LinkContext;
   /** Fournit le compositeur quand ce fil est en cours de rédaction. */
   composer?: (parent: HTMLElement, withCategory: boolean) => void;
   editing?: ComposeRequest | null;
@@ -133,11 +136,11 @@ export function renderThread(parent: HTMLElement, th: Thread, h: ThreadHandlers,
   const ed = o.editing;
   const editingRoot = ed && ((ed.mode === "new" && ed.id === th.id) || (ed.mode === "edit" && ed.id === th.id));
   if (editingRoot && o.composer) o.composer(parent, true);
-  else renderEntry(parent, th.root, false, h, o.categories);
+  else renderEntry(parent, th.root, false, h, o.categories, o.links);
 
   for (const r of th.replies) {
     if (ed?.mode === "edit" && ed.id === r.id && o.composer) o.composer(parent, false);
-    else renderEntry(parent, r, true, h, o.categories);
+    else renderEntry(parent, r, true, h, o.categories, o.links);
   }
 
   if (ed?.mode === "reply" && ed.id === th.id && o.composer) {

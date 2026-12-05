@@ -144,6 +144,30 @@ body {
   word-break: break-word;
 }
 
+/* Liens [[…]] du texte d'un commentaire, hors de tout conteneur Markdown : couleurs des liens internes d'Obsidian.
+   Pas de text-decoration-* ici (lint du catalogue) : le soulignement éventuel reste celui du thème. */
+.ma-text .internal-link,
+.ma-margin-text .internal-link,
+.ma-margin-reply .internal-link {
+  color: var(--link-color);
+  font-weight: var(--link-weight);
+  cursor: pointer;
+}
+
+.ma-text .internal-link:hover,
+.ma-margin-text .internal-link:hover,
+.ma-margin-reply .internal-link:hover {
+  color: var(--link-color-hover);
+}
+
+.ma-text .internal-link.is-unresolved,
+.ma-margin-text .internal-link.is-unresolved,
+.ma-margin-reply .internal-link.is-unresolved {
+  color: var(--link-unresolved-color);
+  opacity: var(--link-unresolved-opacity);
+  filter: var(--link-unresolved-filter);
+}
+
 .ma-reply-btn {
   margin-top: 6px;
   font-size: var(--font-ui-smaller);

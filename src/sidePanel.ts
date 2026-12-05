@@ -1,5 +1,6 @@
-import { ItemView, MarkdownView, Scope, WorkspaceLeaf } from "obsidian";
+import { type HoverPopover, ItemView, MarkdownView, Scope, WorkspaceLeaf } from "obsidian";
 import { parse, type Thread } from "./syntax";
+import type { LinkContext } from "./linkRender";
 import { ComposeRequest, renderComposer, renderThread, ThreadHandlers } from "./ui";
 import type Hypomnema from "./main";
 import { categoryClass, type Category } from "./settings";
@@ -22,6 +23,8 @@ export class CommentsPanel extends ItemView {
   private kept: Kept | null = null; // fil qui porte le compositeur, gardé tant que la saisie ne change pas
   private renderedPath: string | null = null; // note du dernier rendu : le défilement n'est restauré que dans la même note
   private focusTimer: number | null = null;
+  /** Aperçu au survol d'un lien de commentaire : le panneau en est le porteur (HoverParent). */
+  hoverPopover: HoverPopover | null = null;
 
   constructor(leaf: WorkspaceLeaf, private plugin: Hypomnema) {
     super(leaf);
@@ -208,6 +211,7 @@ export class CommentsPanel extends ItemView {
       onEdit: (id) => this.compose(view, { mode: "edit", id }),
       onDelete: (id) => this.plugin.actions.delete(view, id),
     };
+    const links: LinkContext = { app: this.app, sourcePath: file.path, hoverParent: this };
     let area: HTMLTextAreaElement | null = null;
     const composer = (parent: HTMLElement, withCategory: boolean) => {
       if (!editing) return;
@@ -227,12 +231,12 @@ export class CommentsPanel extends ItemView {
     const item = (th: Thread) => {
       if (keep && th.id === keep.item.dataset.maThread) {
         before = null;
-        refilled = this.refill(keep, th, handlers, categories);
+        refilled = this.refill(keep, th, handlers, categories, links);
         return;
       }
       const it = add({ cls: "ma-panel-item", attr: { "data-ma-thread": th.id } });
       this.decorate(it, th, categories);
-      renderThread(it, th, handlers, { quote: true, categories, composer, editing });
+      renderThread(it, th, handlers, { quote: true, categories, links, composer, editing });
       this.listen(it);
     };
 
@@ -280,7 +284,7 @@ export class CommentsPanel extends ItemView {
    * Remet à jour le fil conservé (citation, classes, autres entrées) sans toucher au compositeur : tout le reste
    * est retiré, puis redessiné autour de lui. Renvoie faux si le compositeur n'a pas trouvé sa place.
    */
-  private refill(keep: Kept, th: Thread, handlers: ThreadHandlers, categories: Category[]): boolean {
+  private refill(keep: Kept, th: Thread, handlers: ThreadHandlers, categories: Category[], links: LinkContext): boolean {
     const { item, composer } = keep;
     this.decorate(item, th, categories);
     for (const child of Array.from(item.children)) if (child !== composer) child.remove();
@@ -291,7 +295,7 @@ export class CommentsPanel extends ItemView {
       placed = true;
       for (const child of Array.from(parent.children)) if (child !== composer) composer.before(child);
     };
-    renderThread(item, th, handlers, { quote: true, categories, composer: slot, editing: keep.editing });
+    renderThread(item, th, handlers, { quote: true, categories, links, composer: slot, editing: keep.editing });
     return placed;
   }
 

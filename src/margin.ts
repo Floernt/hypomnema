@@ -1,14 +1,18 @@
 import { EditorState, Extension, Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
+import { App, editorInfoField } from "obsidian";
 import { ClassOf, flashEffect, parsedField, refreshEffect } from "./editorExtension";
 import { layout } from "./marginLayout";
 import type { Thread } from "./syntax";
 import { t } from "./i18n";
+import { isResolved, renderText, type LinkContext } from "./linkRender";
+import { parseWikilinks } from "./wikilinks";
 
 // Commentaires en marge : à droite du texte quand la place le permet, sous le paragraphe sinon.
 // La rédaction reste dans le panneau ; un clic sur une note de marge y ouvre son fil.
 
 export interface MarginOptions {
+  app: App;
   enabled: () => boolean;
   content: () => "comment" | "thread";
   classOf: ClassOf;
@@ -20,19 +24,26 @@ const MIN_WIDTH = 180;
 const MAX_WIDTH = 280;
 const OFFSET = 24; // écart entre le texte et la marge
 
-let opts: MarginOptions = { enabled: () => false, content: () => "comment", classOf: () => "", onOpen: () => {} };
+// Fixées par marginExtension, appelée au chargement du plugin avant que la moindre vue n'existe.
+let opts!: MarginOptions;
 
 /** Fils affichables : ancrés dans le texte et déjà enregistrés (un brouillon n'a pas encore de date). */
 function shown(state: EditorState): Thread[] {
   return state.field(parsedField).threads.filter((th) => th.anchor && th.root.date);
 }
 
-function noteContent(el: HTMLElement, th: Thread) {
+/** Note de l'éditeur, d'où partent les liens des commentaires ; elle porte aussi leur aperçu au survol. */
+function linkContext(state: EditorState): LinkContext {
+  const info = state.field(editorInfoField, false);
+  return { app: opts.app, sourcePath: info?.file?.path ?? "", hoverParent: info };
+}
+
+function noteContent(el: HTMLElement, th: Thread, links: LinkContext) {
   el.empty();
-  if (th.root.text) el.createDiv({ cls: "ma-margin-text", text: th.root.text });
+  if (th.root.text) renderText(el.createDiv({ cls: "ma-margin-text" }), th.root.text, links);
   if (!th.replies.length) return;
   if (opts.content() === "thread") {
-    for (const r of th.replies) el.createDiv({ cls: "ma-margin-reply", text: r.text });
+    for (const r of th.replies) renderText(el.createDiv({ cls: "ma-margin-reply" }), r.text, links);
   } else {
     el.createDiv({ cls: "ma-margin-count", text: t("marginReplies", { n: th.replies.length }) });
   }
@@ -41,7 +52,7 @@ function noteContent(el: HTMLElement, th: Thread) {
 function noteEl(view: EditorView, th: Thread, cls: string): HTMLElement {
   const el = createDiv({ cls: `${cls} ${opts.classOf(th.root.tag)}`.trim() });
   el.dataset.maId = th.id;
-  noteContent(el, th);
+  noteContent(el, th, linkContext(view.state));
   const a = th.anchor!;
   const range = a.closeFrom > a.openTo ? { from: a.openTo, to: a.closeFrom } : { from: a.openFrom, to: a.closeTo };
   el.addEventListener("mousedown", (e) => {
@@ -53,8 +64,19 @@ function noteEl(view: EditorView, th: Thread, cls: string): HTMLElement {
   return el;
 }
 
-/** Signature d'un fil, pour ne redessiner une note que si son contenu a changé. */
-const signature = (th: Thread) => [th.root.tag, th.root.text, ...th.replies.map((r) => r.text), opts.content()].join("\u0000");
+/**
+ * Signature d'un fil, pour ne redessiner une note que si son contenu a changé. Elle compte aussi l'état résolu
+ * de chaque lien : créer ou supprimer la note liée redessine la note de marge sans que son texte change.
+ */
+function signature(state: EditorState, th: Thread): string {
+  const texts = [th.root.text, ...th.replies.map((r) => r.text)];
+  const { app, sourcePath } = linkContext(state);
+  const resolved = texts
+    .flatMap((x) => parseWikilinks(x))
+    .map((s) => (s.type === "link" ? (isResolved(app, s.link, sourcePath) ? "1" : "0") : ""))
+    .join("");
+  return [th.root.tag, ...texts, opts.content(), resolved].join("\u0000");
+}
 
 // --- Panneau étroit : la note s'affiche sous le paragraphe, comme un widget de bloc ---
 
@@ -91,7 +113,7 @@ function buildBelow(state: EditorState): DecorationSet {
   const decos: Range<Decoration>[] = [];
   for (const th of shown(state)) {
     const end = state.doc.lineAt(th.anchor!.closeTo).to;
-    decos.push(Decoration.widget({ widget: new BelowWidget(th, signature(th)), block: true, side: 1 }).range(end));
+    decos.push(Decoration.widget({ widget: new BelowWidget(th, signature(state, th)), block: true, side: 1 }).range(end));
   }
   return Decoration.set(decos, true);
 }
@@ -188,7 +210,7 @@ class MarginLayer {
     let added = false;
     for (const id of visible) {
       const th = threads.get(id)!;
-      const sig = signature(th) + opts.classOf(th.root.tag);
+      const sig = signature(this.view.state, th) + opts.classOf(th.root.tag);
       const existing = this.notes.get(id);
       if (existing?.sig === sig) continue;
       const el = noteEl(this.view, th, "ma-margin-note");

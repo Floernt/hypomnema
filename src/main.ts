@@ -8,6 +8,7 @@ import { categoryClass, categoryVars, mergeSettings, Settings, SettingsTab } fro
 import { t } from "./i18n";
 import { CommentsPanel, PANEL_VIEW } from "./sidePanel";
 import type { ComposeRequest } from "./ui";
+import { HOVER_SOURCE } from "./linkRender";
 
 export default class Hypomnema extends Plugin {
   settings!: Settings;
@@ -30,12 +31,15 @@ export default class Hypomnema extends Plugin {
     this.registerEditorExtension([
       annotationExtension((id) => void this.showThread(id), classOf),
       marginExtension({
+        app: this.app,
         enabled: () => this.settings.display.margin,
         content: () => this.settings.display.marginContent,
         classOf,
         onOpen: (id) => void this.showThread(id),
       }),
     ]);
+    // Aperçu au survol des liens [[…]] des commentaires, réglable dans le module « Aperçu de page ».
+    this.registerHoverLinkSource(HOVER_SOURCE, { display: this.manifest.name, defaultMod: true });
     this.addSettingTab(new SettingsTab(this.app, this));
     this.registerObsidianProtocolHandler("hypomnema", (params) => void this.actions.openLink(params));
 
@@ -137,9 +141,22 @@ export default class Hypomnema extends Plugin {
     this.registerEvent(this.app.workspace.on("file-open", follow));
     this.registerEvent(this.app.workspace.on("layout-change", follow));
     this.registerEvent(this.app.workspace.on("editor-change", refresh));
+    // Liens [[…]] des commentaires : créer, supprimer ou renommer une note liée change leur état résolu, dans le
+    // panneau comme dans la marge. « changed » n'est pas émis au renommage : d'où l'appel depuis « rename ».
+    const refreshLinks = debounce(
+      () => {
+        this.panels().forEach((p) => p.render());
+        for (const view of allEditorViews()) view.dispatch({ effects: refreshEffect.of(null) });
+      },
+      300,
+      true,
+    );
+    this.registerEvent(this.app.metadataCache.on("resolved", refreshLinks));
+    this.registerEvent(this.app.metadataCache.on("deleted", refreshLinks));
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         if (file instanceof TFile) void this.actions.onRename(file, oldPath);
+        refreshLinks();
       }),
     );
 
