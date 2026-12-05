@@ -97,8 +97,11 @@ body {
   font-size: 0.9em;
 }
 
+/* Modifier et supprimer : écartés aussi sur bureau, pour qu'un clic mal placé ne supprime pas. */
 .ma-actions {
   display: flex;
+  gap: var(--size-4-3);
+  flex-shrink: 0;
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -110,7 +113,7 @@ body {
 }
 
 .ma-btn {
-  padding: 2px;
+  padding: var(--size-4-1);
   height: auto;
 }
 
