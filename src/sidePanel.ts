@@ -1,8 +1,8 @@
 import { ItemView, MarkdownView, Scope, WorkspaceLeaf } from "obsidian";
-import { parse } from "./syntax";
+import { parse, type Thread } from "./syntax";
 import { ComposeRequest, renderComposer, renderThread, ThreadHandlers } from "./ui";
 import type Hypomnema from "./main";
-import { categoryClass } from "./settings";
+import { categoryClass, type Category } from "./settings";
 import { t } from "./i18n";
 
 export const PANEL_VIEW = "hypomnema-panel";
@@ -19,6 +19,9 @@ export class CommentsPanel extends ItemView {
   // ce raccourci passe par une portée clavier poussée en tête.
   private keys: Scope;
   private keysPushed = false;
+  private kept: Kept | null = null; // fil qui porte le compositeur, gardé tant que la saisie ne change pas
+  private renderedPath: string | null = null; // note du dernier rendu : le défilement n'est restauré que dans la même note
+  private focusTimer: number | null = null;
 
   constructor(leaf: WorkspaceLeaf, private plugin: Hypomnema) {
     super(leaf);
@@ -64,8 +67,10 @@ export class CommentsPanel extends ItemView {
   }
 
   async onClose() {
+    this.clearFocusTimer();
     this.popKeys();
     this.abandonDraft();
+    this.kept = null;
   }
 
   /** Ne se met à jour que si la vue ou la note suivie a changé (appelé à chaque changement de disposition). */
@@ -139,29 +144,65 @@ export class CommentsPanel extends ItemView {
     if (view) this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
   }
 
+  /**
+   * Redessine le panneau. Tant que la saisie en cours est la même (même objet `editing`, même note, mêmes
+   * catégories) et que son fil existe encore, l'élément qui porte le compositeur est conservé tel quel, sans
+   * jamais être détaché du DOM (un détachement lui ferait perdre le focus) : le reste est reconstruit autour.
+   * Quand la saisie commence, change de cible ou se termine, tout est reconstruit.
+   */
   render() {
     const el = this.contentEl;
-    // Redessiner retire la zone de saisie sans événement « focusout » : on note si elle avait le focus pour le lui rendre.
-    const typing = el.contains(el.doc.activeElement) && el.doc.activeElement instanceof HTMLTextAreaElement;
-    el.empty();
     el.addClass("ma-panel");
+    const top = el.scrollTop;
     const view = this.target;
-    if (!view || !view.file) {
+    const file = view?.file;
+    const sameNote = !!file && file.path === this.renderedPath;
+    this.renderedPath = file?.path ?? null;
+    const restoreScroll = () => {
+      if (sameNote) el.scrollTop = top;
+    };
+    if (!view || !file) {
+      this.fullReset();
       el.createDiv({ cls: "ma-empty", text: t("panelNoNote") });
       return;
     }
-    const editor = view.editor;
-    const threads = parse(editor.getValue()).threads;
-    el.createDiv({ cls: "ma-panel-title", text: view.file.basename });
+    const threads = parse(view.editor.getValue()).threads;
     if (!threads.length) {
-      el.createDiv({
-        cls: "ma-empty",
-        text: t("panelEmpty"),
-      });
+      this.fullReset();
+      el.createDiv({ cls: "ma-panel-title", text: file.basename });
+      el.createDiv({ cls: "ma-empty", text: t("panelEmpty") });
+      restoreScroll();
       return;
     }
 
     const categories = this.plugin.settings.categories;
+    const catKey = JSON.stringify(categories);
+    const editing = this.editing;
+    const k = this.kept;
+    const editedThread = editing ? threads.find((th) => th.id === editing.id.split(".")[0]) : undefined;
+    const keep =
+      k && editing && editedThread && k.editing === editing && k.path === file.path && k.categories === catKey &&
+      k.item.parentElement === el && k.composer.parentElement === k.item && hostsComposer(editedThread, editing)
+        ? k
+        : null;
+
+    // Redessiner retire la zone de saisie sans événement « focusout » : on note si elle avait le focus pour le lui rendre.
+    const typing = !keep && el.contains(el.doc.activeElement) && el.doc.activeElement instanceof HTMLTextAreaElement;
+    if (keep) {
+      for (const child of Array.from(el.children)) if (child !== keep.item) child.remove();
+    } else {
+      this.kept = null;
+      el.empty();
+    }
+
+    // Les nœuds qui précèdent le fil conservé s'insèrent avant lui, les suivants à la fin.
+    let before: HTMLElement | null = keep?.item ?? null;
+    const add = (o: DomElementInfo) => {
+      const n = el.createDiv(o);
+      if (before) before.before(n);
+      return n;
+    };
+
     const handlers: ThreadHandlers = {
       onReply: (id) => this.compose(view, { mode: "reply", id }),
       onEdit: (id) => this.compose(view, { mode: "edit", id }),
@@ -169,45 +210,54 @@ export class CommentsPanel extends ItemView {
     };
     let area: HTMLTextAreaElement | null = null;
     const composer = (parent: HTMLElement, withCategory: boolean) => {
-      area = renderComposer(parent, {
-        request: this.editing!,
+      if (!editing) return;
+      const a = renderComposer(parent, {
+        request: editing,
         categories,
         withCategory,
         draft: this.draft,
         onSave: () => void this.saveDraft(),
         onCancel: () => this.cancelDraft(),
       });
+      area = a;
+      if (a.parentElement) this.kept = { item: parent, composer: a.parentElement, editing, path: file.path, categories: catKey };
     };
 
-    const anchored = threads.filter((th) => th.anchor);
-    const orphans = threads.filter((th) => !th.anchor);
-    for (const th of anchored) {
-      const item = el.createDiv({ cls: "ma-panel-item", attr: { "data-ma-thread": th.id } });
-      const cls = categoryClass(categories, th.root.tag);
-      if (cls) item.addClass(cls);
-      item.toggleClass("is-active", th.id === this.active);
-      renderThread(item, th, handlers, { quote: true, categories, composer, editing: this.editing });
-      item.addEventListener("click", () => {
-        this.active = th.id;
-        el.querySelectorAll(".ma-panel-item").forEach((x) => x.toggleClass("is-active", x === item));
-        this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
-        this.plugin.actions.reveal(view, th);
-      });
-    }
-    if (orphans.length) {
-      el.createDiv({
-        cls: "ma-orphans-title",
-        text: t("orphans", { n: orphans.length }),
-      });
-      for (const th of orphans) {
-        const item = el.createDiv({ cls: "ma-panel-item is-orphan", attr: { "data-ma-thread": th.id } });
-        renderThread(item, th, handlers, { quote: true, categories, composer, editing: this.editing });
+    let refilled = !keep;
+    const item = (th: Thread) => {
+      if (keep && th.id === keep.item.dataset.maThread) {
+        before = null;
+        refilled = this.refill(keep, th, handlers, categories);
+        return;
       }
+      const it = add({ cls: "ma-panel-item", attr: { "data-ma-thread": th.id } });
+      this.decorate(it, th, categories);
+      renderThread(it, th, handlers, { quote: true, categories, composer, editing });
+      this.listen(it);
+    };
+
+    add({ cls: "ma-panel-title", text: file.basename });
+    const orphans = threads.filter((th) => !th.anchor);
+    for (const th of threads) if (th.anchor) item(th);
+    if (orphans.length) {
+      add({ cls: "ma-orphans-title", text: t("orphans", { n: orphans.length }) });
+      for (const th of orphans) item(th);
     }
+    if (!refilled) {
+      // Le compositeur n'a pas retrouvé sa place dans le fil : on reconstruit tout.
+      this.kept = null;
+      this.render();
+      return;
+    }
+    restoreScroll();
+    if (keep) return; // la zone de saisie n'a pas bougé : focus, curseur et défilement interne sont intacts
+
     const toFocus = area as HTMLTextAreaElement | null;
     if (toFocus && (this.focusComposer || typing)) {
       this.focusComposer = false;
-      window.setTimeout(() => {
+      this.clearFocusTimer();
+      this.focusTimer = el.win.setTimeout(() => {
+        this.focusTimer = null;
         toFocus.focus();
         const at = Math.min(this.draft.cursor ?? toFocus.value.length, toFocus.value.length);
         toFocus.setSelectionRange(at, at);
@@ -216,4 +266,74 @@ export class CommentsPanel extends ItemView {
       this.popKeys();
     }
   }
+
+  /** Classes d'un élément de fil : orphelin, catégorie, fil actif. */
+  private decorate(item: HTMLElement, th: Thread, categories: Category[]) {
+    item.className = th.anchor ? "ma-panel-item" : "ma-panel-item is-orphan";
+    if (!th.anchor) return;
+    const cls = categoryClass(categories, th.root.tag);
+    if (cls) item.addClass(cls);
+    item.toggleClass("is-active", th.id === this.active);
+  }
+
+  /**
+   * Remet à jour le fil conservé (citation, classes, autres entrées) sans toucher au compositeur : tout le reste
+   * est retiré, puis redessiné autour de lui. Renvoie faux si le compositeur n'a pas trouvé sa place.
+   */
+  private refill(keep: Kept, th: Thread, handlers: ThreadHandlers, categories: Category[]): boolean {
+    const { item, composer } = keep;
+    this.decorate(item, th, categories);
+    for (const child of Array.from(item.children)) if (child !== composer) child.remove();
+    let placed = false;
+    // renderThread ajoute ses nœuds à la fin de l'élément ; à l'emplacement du compositeur, ceux déjà ajoutés
+    // passent devant lui, et les suivants restent derrière.
+    const slot = (parent: HTMLElement) => {
+      placed = true;
+      for (const child of Array.from(parent.children)) if (child !== composer) composer.before(child);
+    };
+    renderThread(item, th, handlers, { quote: true, categories, composer: slot, editing: keep.editing });
+    return placed;
+  }
+
+  /** Clic sur un fil : le relit au moment du clic, pour ne pas révéler des positions périmées. */
+  private listen(item: HTMLElement) {
+    item.addEventListener("click", () => {
+      const view = this.target;
+      const id = item.dataset.maThread;
+      if (!view || !id) return;
+      const th = this.plugin.actions.thread(view, id);
+      if (!th?.anchor) return; // orphelin : rien à révéler dans la note
+      this.active = th.id;
+      this.contentEl.querySelectorAll(".ma-panel-item").forEach((x) => x.toggleClass("is-active", x === item));
+      this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+      this.plugin.actions.reveal(view, th);
+    });
+  }
+
+  private fullReset() {
+    this.kept = null;
+    this.contentEl.empty();
+    this.popKeys();
+  }
+
+  private clearFocusTimer() {
+    if (this.focusTimer === null) return;
+    this.contentEl.win.clearTimeout(this.focusTimer);
+    this.focusTimer = null;
+  }
+}
+
+/** Élément de fil gardé d'un rendu à l'autre, avec le compositeur qu'il porte et la saisie à laquelle il répond. */
+interface Kept {
+  item: HTMLElement;
+  composer: HTMLElement;
+  editing: ComposeRequest;
+  path: string;
+  categories: string;
+}
+
+/** Le fil contient-il toujours l'entrée où se place le compositeur ? */
+function hostsComposer(th: Thread, req: ComposeRequest): boolean {
+  if (req.mode === "edit" && req.id.includes(".")) return th.replies.some((r) => r.id === req.id);
+  return th.id === req.id;
 }
