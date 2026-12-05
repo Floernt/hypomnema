@@ -70,7 +70,11 @@ Le commentaire est le lieu où le lecteur pense avec le texte. Il doit pouvoir s
 
 ### Lot 3c — Rétroliens
 
-**Retenu, sous réserve de l'essai manuel décrit plus bas.** Si Obsidian indexe déjà les liens écrits entre `%%`, le lot se réduit à des tests d'aller-retour de `[[a|b]]` et `[[a#h]]` dans `tests/syntax.test.ts`, pour s'assurer que l'analyseur ne casse pas ces formes, et à une page `site/…/advanced/storage-format.md` (fr et en) qui documente le comportement.
+**Retenu.** Si Obsidian indexe déjà les liens écrits entre `%%`, le lot se réduit à des tests d'aller-retour de `[[a|b]]` et `[[a#h]]` dans `tests/syntax.test.ts`, pour s'assurer que l'analyseur ne casse pas ces formes, et à une page `site/…/advanced/storage-format.md` (fr et en) qui documente le comportement.
+
+**Résultat de l'essai (2026-12-05, bureau).** Florian a écrit `[[Note]]` dans un commentaire, donc à l'intérieur du bloc `%% annotations … %%` : la note annotée apparaît dans le volet Rétroliens de la note cible. Les rétroliens fonctionnent nativement ; ni miroir ni changement de format. Le plan B n'est pas retenu. Les tests de `tests/syntax.test.ts` (bloc « liens [[…]] dans les commentaires ») vérifient l'aller-retour octet pour octet de `[[a]]`, `[[a|b]]`, `[[a#h]]` et `[[a#h|b]]` dans un commentaire, une réponse et des lignes de suite, et que la ligne d'ouverture du bloc reste exactement `%% annotations` : d'après un rapport du forum, un lien placé sur la ligne d'ouverture d'un commentaire `%%` est corrompu par Obsidian au renommage.
+
+**Reste non vérifié.** Le renommage de la note cible avec la mise à jour automatique des liens activée (réécriture des liens du commentaire, intégrité des marqueurs `%%`), l'apparition dans le graphe, les formes `|alias` et `#titre` et les liens placés en réponse ou en ligne de suite n'ont pas été contrôlés dans Obsidian, seulement par les tests de l'analyseur. L'essai sur mobile reste à faire.
 
 **Écarté : un miroir des liens hors des `%%`.** Recopier les liens d'un commentaire dans le corps visible de la note, sous le bloc d'annotations par exemple, rendrait l'indexation certaine, mais modifierait le texte de la note, créerait une seconde source de vérité à tenir synchronisée et pourrait se désynchroniser après un Ctrl+Z.
 
@@ -137,7 +141,7 @@ Consultée le 2026-12-05. Les versions d'apparition viennent de la [référence 
 
 Les points suivants ne figurent dans aucune page consultée. Ils ne sont pas vérifiés et la spec ne les présente pas comme tels.
 
-L'indexation des liens écrits entre `%%` : qu'ils apparaissent dans le volet Rétroliens, dans le graphe, et qu'ils soient réécrits lors d'un renommage de la note cible. La seule source est le forum ; c'est l'objet du protocole d'essai ci-dessous, dont dépend le lot 3c.
+L'indexation des liens écrits entre `%%` : qu'ils apparaissent dans le volet Rétroliens, dans le graphe, et qu'ils soient réécrits lors d'un renommage de la note cible. La seule source est le forum ; c'est l'objet du protocole d'essai ci-dessous, dont dépend le lot 3c. *Mise à jour du 2026-12-05 :* l'apparition dans le volet Rétroliens est constatée à la main sur bureau, ce qui reste un essai et non une garantie documentée ; le graphe, le renommage et le mobile ne sont pas encore essayés.
 
 Le clavier virtuel mobile et `visualViewport` : la manière dont Obsidian redimensionne sa fenêtre quand le clavier monte, le moment où le clavier a fini de monter, et la fiabilité de `visualViewport` sur iOS et Android dans l'application. `emulateMobile` ne simule pas le clavier ; seul un essai sur appareil réel tranche.
 
@@ -163,6 +167,6 @@ Si tout passe, le lot 3c se limite aux tests de non-régression et à la documen
 
 ## Ce qui reste à Florian
 
-L'essai manuel des rétroliens, et la décision sur le plan B s'il échoue. La validation du choix de confirmer la suppression d'une réponse aussi sur bureau.
+~~L'essai manuel des rétroliens, et la décision sur le plan B s'il échoue.~~ Fait le 2026-12-05 sur bureau : rétroliens natifs, plan B non retenu. Restent la suite du protocole (graphe, renommage avec mise à jour des liens, formes `|alias` et `#titre`, essai sur mobile) et les essais mobiles des autres lots. La confirmation avant de supprimer une réponse vaut aussi sur bureau ; les boutons modifier et supprimer sont désormais écartés sur bureau également.
 
 ---
