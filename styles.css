@@ -326,6 +326,43 @@ body {
   margin-top: 6px;
 }
 
+/* Notes proposées après [[ : une liste dans le flux du compositeur, entre la zone de saisie et la barre.
+   Les éléments reprennent les classes d'Obsidian (suggestion-item, suggestion-title, suggestion-note,
+   is-selected) ; le cadre est le nôtre, la liste étant hors de suggestion-container, qui est une surimpression. */
+.ma-suggest {
+  margin-top: var(--size-4-1);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+}
+
+.ma-suggest .suggestion {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--size-4-1);
+}
+
+.ma-suggest .suggestion-item {
+  cursor: var(--cursor);
+  border-radius: var(--radius-s);
+}
+
+.ma-suggest .suggestion-note {
+  overflow-wrap: anywhere;
+}
+
+.ma-suggest-empty {
+  padding: var(--size-4-1) var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.is-mobile .ma-suggest .suggestion-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 /* Commentaires en marge : un calque dans la zone de défilement, à droite du texte.
    Le plugin fixe --ma-top, --ma-left et --ma-width ; le reste est ici. */
 .ma-margin {

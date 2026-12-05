@@ -30,6 +30,16 @@ export interface ComposerOptions {
   onCancel(): void;
   /** Ajuste la hauteur de la zone ; appelé à chaque saisie (et par `setComposerText`). */
   fit?(area: HTMLTextAreaElement): void;
+  /** Attache une liste de suggestions (liens `[[`) à la zone ; ses touches passent avant celles du compositeur. */
+  attachSuggest?(area: HTMLTextAreaElement): ComposerSuggest;
+}
+
+/** Liste de suggestions attachée à la zone de saisie (voir linkSuggest.ts). */
+export interface ComposerSuggest {
+  /** Traite une touche si la liste est ouverte ; renvoie vrai si la touche est consommée. */
+  handleKey(e: KeyboardEvent): boolean;
+  /** Ferme la liste et annule ce qui est différé. */
+  close(): void;
 }
 
 const QUOTE_MAX = 160;
@@ -103,7 +113,11 @@ export function renderComposer(parent: HTMLElement, o: ComposerOptions): HTMLTex
   });
   area.addEventListener("keyup", keep);
   area.addEventListener("mouseup", keep);
+  // La liste s'insère juste après la zone, avant la barre Annuler/Enregistrer (créée plus bas).
+  const suggest = o.attachSuggest?.(area);
   area.addEventListener("keydown", (e) => {
+    // Liste ouverte : flèches, Entrée, Tab et Échap sont pour elle (Échap la ferme sans annuler le brouillon).
+    if (suggest?.handleKey(e)) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       o.onSave();

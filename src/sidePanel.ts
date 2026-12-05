@@ -1,7 +1,8 @@
 import { type HoverPopover, ItemView, MarkdownView, Scope, WorkspaceLeaf } from "obsidian";
 import { parse, type Thread } from "./syntax";
 import type { LinkContext } from "./linkRender";
-import { ComposeRequest, fitComposer, renderComposer, renderThread, ThreadHandlers } from "./ui";
+import { ComposeRequest, type ComposerSuggest, fitComposer, renderComposer, renderThread, ThreadHandlers } from "./ui";
+import { attachLinkSuggest } from "./linkSuggest";
 import type Hypomnema from "./main";
 import { categoryClass, type Category } from "./settings";
 import { t } from "./i18n";
@@ -25,6 +26,8 @@ export class CommentsPanel extends ItemView {
   private keys: Scope;
   private keysPushed = false;
   private kept: Kept | null = null; // fil qui porte le compositeur, gardé tant que la saisie ne change pas
+  // Liste [[ du compositeur : elle en fait partie et survit avec lui aux redessins ; fermée quand il disparaît.
+  private suggest: ComposerSuggest | null = null;
   private renderedPath: string | null = null; // note du dernier rendu : le défilement n'est restauré que dans la même note
   private focusTimer: number | null = null;
   // Centrage de la zone de saisie : demandé à l'ouverture (compose), fait une fois après le focus. Jusqu'à
@@ -92,6 +95,7 @@ export class CommentsPanel extends ItemView {
     this.abandonDraft();
     this.contentEl.removeClass("is-composing");
     this.kept = null;
+    this.closeSuggest();
   }
 
   /** Ne se met à jour que si la vue ou la note suivie a changé (appelé à chaque changement de disposition). */
@@ -216,6 +220,7 @@ export class CommentsPanel extends ItemView {
       for (const child of Array.from(el.children)) if (child !== keep.item) child.remove();
     } else {
       this.kept = null;
+      this.closeSuggest();
       el.empty();
     }
 
@@ -244,6 +249,7 @@ export class CommentsPanel extends ItemView {
         onSave: () => void this.saveDraft(),
         onCancel: () => this.cancelDraft(),
         fit: (x) => this.fitArea(x),
+        attachSuggest: (x) => (this.suggest = attachLinkSuggest(this.app, x, file.path)),
       });
       area = a;
       if (a.parentElement) this.kept = { item: parent, composer: a.parentElement, editing, path: file.path, categories: catKey };
@@ -426,8 +432,16 @@ export class CommentsPanel extends ItemView {
 
   private fullReset() {
     this.kept = null;
+    this.closeSuggest();
     this.contentEl.empty();
     this.popKeys();
+  }
+
+  /** Ferme la liste de suggestions du compositeur qui disparaît (sa minuterie de recherche comprise). */
+  private closeSuggest() {
+    const s = this.suggest;
+    this.suggest = null;
+    s?.close();
   }
 
   private clearFocusTimer() {
