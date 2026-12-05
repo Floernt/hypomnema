@@ -121,9 +121,13 @@ export class Actions {
       this.run(() => this.apply(view.editor, deleteEntry(view.editor.getValue(), id)));
       await this.syncTags(view);
     };
-    if (id.includes(".")) return void doIt();
-    const n = this.thread(view, id)?.replies.length ?? 0;
-    const msg = n ? t("confirmDeleteWithReplies", { n }) : t("confirmDelete");
+    let msg: string;
+    if (id.includes(".")) {
+      msg = t("confirmDeleteReply");
+    } else {
+      const n = this.thread(view, id)?.replies.length ?? 0;
+      msg = n ? t("confirmDeleteWithReplies", { n }) : t("confirmDelete");
+    }
     new ConfirmModal(this.plugin.app, msg, () => void doIt()).open();
   }
 

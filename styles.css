@@ -119,6 +119,26 @@ body {
   height: 14px;
 }
 
+/* Mobile : cibles tactiles de 44 px, écartées (la spécificité l'emporte sur .clickable-icon). */
+.is-mobile .ma-actions {
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.is-mobile .ma-actions .ma-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.is-mobile .ma-actions .ma-btn svg {
+  width: var(--icon-m);
+  height: var(--icon-m);
+}
+
 .ma-text {
   white-space: pre-wrap;
   word-break: break-word;
