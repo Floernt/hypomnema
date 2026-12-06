@@ -11,7 +11,7 @@ The margin is part of level 1: nothing to configure beyond turning it on. It is 
 
 Turn on *Comments in the margin* in *Settings → Hypomnema*, or run the command *Show or hide comments in the margin*. Each comment then sits beside its passage, in the colour of its category.
 
-Hovering a margin note highlights its passage. Clicking it opens the thread in the panel, where you still write and reply: the margin is for reading, the panel for writing.
+Hovering a margin note highlights its passage. Clicking it opens the thread in the panel, where you still write and reply: the margin is for reading, the panel for writing. Clicking a `[[…]]` link inside the comment opens the linked note instead (see [Link to other notes](/getting-started/first-comment/#link-to-other-notes)).
 
 The *Margin content* setting shows either the comment alone or the whole thread.
 

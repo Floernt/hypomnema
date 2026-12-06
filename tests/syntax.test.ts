@@ -164,6 +164,47 @@ describe("commentaire au curseur", () => {
   });
 });
 
+describe("liens [[…]] dans les commentaires", () => {
+  // Obsidian indexe ces liens entre %% (rétroliens) : l'analyseur ne doit pas les altérer.
+  const LINKS = ["[[a]]", "[[a|b]]", "[[a#h]]", "[[a#h|b]]"];
+  const ROOT = `Voir ${LINKS.join(", ")}.\nSuite qui cite [[a#h|b]] et [[a]]`;
+  const REPLY = `Réponse avec ${LINKS.join(" ")}\n\nAprès une ligne vide : [[a|b]]`;
+
+  function linked() {
+    let { doc } = comment(ARTICLE, "la clause était abusive", ROOT);
+    doc = applyChanges(doc, addReply(doc, "a1", REPLY, D2));
+    return doc;
+  }
+
+  it("écrit les liens sans toucher aux crochets", () => {
+    const doc = linked();
+    expect(doc).toContain(`[a1] 2026-10-31 Voir [[a]], [[a|b]], [[a#h]], [[a#h|b]].\n    Suite qui cite [[a#h|b]] et [[a]]\n`);
+    expect(doc).toContain(`  [a1.1] 2026-11-04 Réponse avec [[a]] [[a|b]] [[a#h]] [[a#h|b]]\n\n      Après une ligne vide : [[a|b]]\n%%`);
+  });
+
+  it("relit le texte à l'identique", () => {
+    const [t] = parse(linked()).threads;
+    expect(t.root.text).toBe(ROOT);
+    expect(t.replies.map((r) => r.text)).toEqual([REPLY]);
+  });
+
+  it("aller-retour octet pour octet", () => {
+    const doc = linked();
+    const [t] = parse(doc).threads;
+    const again = applyChanges(doc, editEntry(doc, "a1", t.root.text, D2));
+    expect(applyChanges(again, editEntry(again, "a1.1", t.replies[0].text, D2))).toBe(doc);
+  });
+
+  it("garde la ligne d'ouverture du bloc sans autre texte", () => {
+    // Un lien sur la ligne d'ouverture d'un commentaire %% serait corrompu par Obsidian au renommage.
+    const { doc } = comment(ARTICLE, "Le juge", "[[a]] dès le début");
+    const lines = doc.split("\n");
+    const open = lines.findIndex((l) => l.startsWith("%% annotations"));
+    expect(lines[open]).toBe("%% annotations");
+    expect(lines[open + 1]).toBe("[a1] 2026-10-31 [[a]] dès le début");
+  });
+});
+
 describe("catégories", () => {
   it("écrit et relit le tag après la date", () => {
     const from = ARTICLE.indexOf("Le juge");

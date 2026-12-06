@@ -33,6 +33,21 @@ Un commentaire racine a l'identifiant `aN` ; ses réponses sont `aN.k`, indenté
 
 `%%` est masqué en mode lecture : la note reste propre sans le plugin.
 
+## Liens entre notes
+
+Un lien `[[…]]` écrit dans un commentaire est enregistré tel quel dans le bloc, sur la ligne de l'entrée ou sur une ligne de suite :
+
+```text
+%% annotations
+[a1] 2026-12-05 À rapprocher de [[Cass. 2023|l'arrêt de 2023]]
+    et de [[Bail commercial#Résiliation]]
+%%
+```
+
+Obsidian lit les liens écrits entre `%%` : la note citée affiche la note annotée dans son volet *Rétroliens*, sans que le plugin ajoute quoi que ce soit à la note. Ce comportement a été constaté sur bureau, avec Obsidian, mais la documentation d'Obsidian ne le décrit pas. La mise à jour des liens lors du renommage de la note citée n'a pas encore été vérifiée avec des commentaires, ni le comportement sur mobile.
+
+La ligne d'ouverture du bloc reste exactement `%% annotations`, sans autre texte : le texte des commentaires commence toujours à la ligne suivante. Un lien placé sur la ligne d'ouverture d'un commentaire `%%` risquerait d'être abîmé par Obsidian au renommage de sa cible.
+
 ## Pour les scripts
 
 L'expression régulière d'un passage commenté est `%%\[(a\d+)%%([\s\S]*?)%%\1\]%%`. Pour un commentaire au curseur, le groupe 2 est vide.

@@ -97,8 +97,11 @@ body {
   font-size: 0.9em;
 }
 
+/* Modifier et supprimer : écartés aussi sur bureau, pour qu'un clic mal placé ne supprime pas. */
 .ma-actions {
   display: flex;
+  gap: var(--size-4-3);
+  flex-shrink: 0;
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -110,7 +113,7 @@ body {
 }
 
 .ma-btn {
-  padding: 2px;
+  padding: var(--size-4-1);
   height: auto;
 }
 
@@ -119,9 +122,53 @@ body {
   height: 14px;
 }
 
+/* Mobile : cibles tactiles de 44 px, écartées (la spécificité l'emporte sur .clickable-icon). */
+.is-mobile .ma-actions {
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.is-mobile .ma-actions .ma-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.is-mobile .ma-actions .ma-btn svg {
+  width: var(--icon-m);
+  height: var(--icon-m);
+}
+
 .ma-text {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Liens [[…]] du texte d'un commentaire, hors de tout conteneur Markdown : couleurs des liens internes d'Obsidian.
+   Pas de text-decoration-* ici (lint du catalogue) : le soulignement éventuel reste celui du thème. */
+.ma-text .internal-link,
+.ma-margin-text .internal-link,
+.ma-margin-reply .internal-link {
+  color: var(--link-color);
+  font-weight: var(--link-weight);
+  cursor: pointer;
+}
+
+.ma-text .internal-link:hover,
+.ma-margin-text .internal-link:hover,
+.ma-margin-reply .internal-link:hover {
+  color: var(--link-color-hover);
+}
+
+.ma-text .internal-link.is-unresolved,
+.ma-margin-text .internal-link.is-unresolved,
+.ma-margin-reply .internal-link.is-unresolved {
+  color: var(--link-unresolved-color);
+  opacity: var(--link-unresolved-opacity);
+  filter: var(--link-unresolved-filter);
 }
 
 .ma-reply-btn {
@@ -149,6 +196,13 @@ body {
 /* Panneau latéral */
 .ma-panel {
   font-size: var(--font-ui-small);
+}
+
+/* Saisie ouverte : une réserve en bas permet de remonter un fil de fin de liste jusqu'au milieu du panneau. */
+.ma-panel.is-composing::after {
+  content: "";
+  display: block;
+  height: 50vh;
 }
 
 .ma-panel-title {
@@ -220,6 +274,22 @@ body {
   cursor: default;
 }
 
+/* La zone grandit avec le texte : le plugin fixe --ma-area-h (contenu + réserve, plafonnée) ; avant la
+   première mesure, rows="4" donne la hauteur. Au plafond (is-capped), elle défile, avec un espace sous la
+   dernière ligne. */
+.ma-composer .ma-textarea {
+  display: block;
+  box-sizing: border-box;
+  height: var(--ma-area-h, auto);
+  overflow-y: hidden;
+  resize: none;
+}
+
+.ma-composer .ma-textarea.is-capped {
+  overflow-y: auto;
+  padding-bottom: calc(var(--line-height-normal, 1.5) * 2em);
+}
+
 .ma-chips {
   display: flex;
   flex-wrap: wrap;
@@ -257,6 +327,43 @@ body {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 6px;
+}
+
+/* Notes proposées après [[ : une liste dans le flux du compositeur, entre la zone de saisie et la barre.
+   Les éléments reprennent les classes d'Obsidian (suggestion-item, suggestion-title, suggestion-note,
+   is-selected) ; le cadre est le nôtre, la liste étant hors de suggestion-container, qui est une surimpression. */
+.ma-suggest {
+  margin-top: var(--size-4-1);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+}
+
+.ma-suggest .suggestion {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--size-4-1);
+}
+
+.ma-suggest .suggestion-item {
+  cursor: var(--cursor);
+  border-radius: var(--radius-s);
+}
+
+.ma-suggest .suggestion-note {
+  overflow-wrap: anywhere;
+}
+
+.ma-suggest-empty {
+  padding: var(--size-4-1) var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.is-mobile .ma-suggest .suggestion-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 /* Commentaires en marge : un calque dans la zone de défilement, à droite du texte.

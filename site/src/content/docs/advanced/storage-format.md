@@ -33,6 +33,21 @@ A root comment has the id `aN`; its replies are `aN.k`, indented by two spaces. 
 
 `%%` is hidden in reading view, so the note stays clean without the plugin.
 
+## Links between notes
+
+A `[[…]]` link written in a comment is stored as is in the block, on the entry's first line or on a continuation line:
+
+```text
+%% annotations
+[a1] 2026-12-05 Compare with [[Supreme Court 2023|the 2023 ruling]]
+    and with [[Commercial lease#Termination]]
+%%
+```
+
+Obsidian reads links written between `%%`: the linked note lists the annotated note in its *Backlinks* pane, and the plugin adds nothing to the note for that. This was observed on desktop, in Obsidian, but Obsidian's documentation does not describe it. Whether links in comments are updated when the linked note is renamed has not been checked yet, nor the behaviour on mobile.
+
+The block's opening line is always exactly `%% annotations`, with nothing else on it: comment text always starts on the next line. A link placed on the opening line of a `%%` comment could be damaged by Obsidian when its target is renamed.
+
 ## For scripts
 
 The regular expression for a commented passage is `%%\[(a\d+)%%([\s\S]*?)%%\1\]%%`. For a cursor comment, group 2 is empty.

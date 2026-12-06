@@ -11,7 +11,7 @@ La marge relève du niveau 1 : rien à régler, sinon l'activer. Elle est désac
 
 Activez *Commentaires en marge* dans *Paramètres → Hypomnema*, ou lancez la commande *Afficher ou masquer les commentaires en marge*. Chaque commentaire s'affiche alors à côté de son passage, dans la couleur de sa catégorie.
 
-Le survol d'une note de marge met son passage en évidence. Un clic ouvre le fil dans le panneau, où l'on continue de rédiger et de répondre : la marge sert à lire, le panneau à écrire.
+Le survol d'une note de marge met son passage en évidence. Un clic ouvre le fil dans le panneau, où l'on continue de rédiger et de répondre : la marge sert à lire, le panneau à écrire. Un clic sur un lien `[[…]]` du commentaire ouvre plutôt la note citée (voir [Lier d'autres notes](/fr/getting-started/first-comment/#lier-dautres-notes)).
 
 Le réglage *Contenu de la marge* affiche le commentaire seul ou le fil entier.
 
